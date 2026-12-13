@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
@@ -41,6 +42,20 @@ services.ConfigureHttpJsonOptions(options =>
 builder.WebHost.ConfigureKestrel((c, options) =>
 {
     options.ListenAnyIP(streamingOptions.Port);
+    if (streamingOptions.HttpsPort > 0)
+    {
+        if (string.IsNullOrWhiteSpace(streamingOptions.HttpsCertificatePath)
+            || string.IsNullOrWhiteSpace(streamingOptions.HttpsCertificateKeyPath))
+        {
+            throw new InvalidOperationException(
+                "Streaming:HttpsPort requires Streaming:Https:CertificatePath and Streaming:Https:CertificateKeyPath.");
+        }
+
+        X509Certificate2 certificate = X509Certificate2.CreateFromPemFile(
+            streamingOptions.HttpsCertificatePath,
+            streamingOptions.HttpsCertificateKeyPath);
+        options.ListenAnyIP(streamingOptions.HttpsPort, listen => listen.UseHttps(certificate));
+    }
     options.Limits.MaxRequestBodySize = 1024L * 1024 * 300;
 });
 

@@ -108,8 +108,10 @@ The command runs downloaded code as root; inspect the script first if preferred.
 The script downloads the latest stable GitHub release and verifies its SHA-256 checksum.
 This checks download integrity, not an independent publisher signature.
 
-Open **http://raspberrypi.local:8080** (or `http://<hostname>.local:8080` for another hostname).
-Enter the API token printed by the installer. You can retrieve it later with:
+Open **http://raspberrypi.local:8080/local-ca.crt** (or use the actual hostname) to
+download the installer-generated local CA. Install it as a trusted root certificate, then
+use **https://raspberrypi.local:8443** for the control page. Enter the API token printed by
+the installer. You can retrieve it later with:
 
 ```bash
 sudo cat /etc/nierop-music/environment
@@ -131,18 +133,30 @@ Pi's LAN IP in the browser and update `Streaming__PublicBaseUrl` in the environm
 to that same LAN address, then restart `nierop-music`. Do not expose this HTTP service to
 the internet.
 
-After installation, open `http://raspberrypi.local:8080` in a browser on the same network,
-enter the generated API token (see [Access](#access)), and open the firewall ports (see
-[Firewall](#firewall)). If the machine is not reachable as `raspberrypi.local`, override
+After installation, open `http://raspberrypi.local:8080/local-ca.crt` once on each phone or
+computer and install it as a trusted root certificate. On iOS, also enable full trust under
+**Settings → General → About → Certificate Trust Settings**. Then open
+`https://raspberrypi.local:8443`, enter the generated API token (see [Access](#access)),
+and install the web app from the browser menu. Open the firewall ports (see
+[Firewall](#firewall)). The server keeps HTTP port 8080 for Sonos; do not configure Sonos
+with the private HTTPS certificate. If the machine is not reachable as
+`raspberrypi.local`, override
 `Streaming__PublicBaseUrl` in `/etc/nierop-music/environment`. For the USB-DAC
 broadcast mode, also set up local ALSA audio (see
 [USB-DAC broadcast mode](#usb-dac-broadcast-mode)).
 
-The web interface is a progressive web app and can be installed from a browser on a
-phone or desktop. Use the browser's **Install app** or **Add to Home Screen** action
-after opening the interface. Web-app installation requires HTTPS (or `localhost`);
-the default `http://raspberrypi.local:8080` LAN endpoint therefore shows the regular
-website unless it is placed behind a trusted HTTPS reverse proxy.
+The web interface is a progressive web app. The installer creates a private LAN
+certificate authority and a server certificate for the machine's `.local` hostname and
+current IP addresses. After trusting `local-ca.crt`, browsers can securely install the
+interface from HTTPS. The private CA key remains root-only on the server; only the public
+CA certificate is offered for download.
+
+Certbot can replace this setup when the server has a real public DNS name. Use an
+HTTP-01 challenge only if port 80 is intentionally reachable from the internet, or a
+DNS-01 challenge with the DNS provider's credentials. A `.local` name cannot be issued by
+Let's Encrypt. Point `Streaming__Https__CertificatePath` and
+`Streaming__Https__CertificateKeyPath` at the Certbot PEM files in that case; the
+certificate must be readable by the `streaming` service account.
 
 ## Professional installation
 
@@ -429,6 +443,9 @@ journalctl -u nierop-music -f
 | Key | Default | Meaning |
 |---|---|---|
 | `Streaming:Port` | 8080 | listening port, bound on all interfaces |
+| `Streaming:HttpsPort` | 0 (installer: 8443) | optional browser/PWA HTTPS port; 0 disables HTTPS |
+| `Streaming:Https:CertificatePath` | unset | PEM server certificate used by the HTTPS listener |
+| `Streaming:Https:CertificateKeyPath` | unset | PEM private key used by the HTTPS listener |
 | `Streaming:PublicBaseUrl` | `http://raspberrypi.local:8080` | LAN URL that Sonos uses to fetch queued audio; must never be `localhost` |
 | `Streaming:ApiToken` | empty | shared secret for `/api`; empty disables the check |
 | `ConnectionStrings:sqlite` | `data/streaming.db` | SQLite catalogue and audit database; relative paths are resolved against the application directory |
@@ -479,12 +496,16 @@ continues to take precedence over the default.
 
 ## Firewall
 
-Two things need to be open on the Pi:
+These ports need to be open on the Pi:
 
 ```bash
+sudo ufw allow from 192.168.1.0/24 to any port 8443 proto tcp  # HTTPS browser/PWA
 sudo ufw allow from 192.168.1.0/24 to any port 8080 proto tcp   # speaker fetches audio
 sudo ufw allow from 192.168.1.0/24 to any port 1901 proto udp   # SSDP replies
 ```
+
+HTTPS is a separate listener, so it does not change the HTTP URL used by Sonos. You can
+leave 8443 closed if clients only need the non-installable HTTP interface.
 
 The UDP rule must match `Streaming:Sonos:DiscoveryPort` (1901 by default in the
 installer). A value of 0 uses a dynamically assigned port, so opening 1901 alone

@@ -12,6 +12,9 @@ public sealed class StreamingOptions
     public string? ApiToken { get; init; }
     public string? PublicBaseUrl { get; init; }
     public int Port { get; init; } = 8080;
+    public int HttpsPort { get; init; }
+    public string? HttpsCertificatePath { get; init; }
+    public string? HttpsCertificateKeyPath { get; init; }
     public string FfplayPath { get; init; } = "ffplay";
     public string? AlsaPlaybackDevice { get; init; }
     public string AlsaMixerPath { get; init; } = "amixer";
@@ -60,6 +63,9 @@ public sealed class StreamingOptions
             ApiToken = configuration["Streaming:ApiToken"],
             PublicBaseUrl = configuration["Streaming:PublicBaseUrl"]?.TrimEnd('/'),
             Port = configuration.GetValue("Streaming:Port", 8080),
+            HttpsPort = configuration.GetValue("Streaming:HttpsPort", 0),
+            HttpsCertificatePath = configuration["Streaming:Https:CertificatePath"],
+            HttpsCertificateKeyPath = configuration["Streaming:Https:CertificateKeyPath"],
             FfplayPath = configuration["Streaming:Playback:FfplayPath"] ?? "ffplay",
             AlsaPlaybackDevice = configuration["Streaming:Playback:AlsaPlaybackDevice"],
             AlsaMixerPath = configuration["Streaming:Playback:AlsaMixerPath"] ?? "amixer",

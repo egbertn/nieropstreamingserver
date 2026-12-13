@@ -217,4 +217,6 @@ else
   echo "  Sonos over Wi-Fi is selected."
 fi
 echo "  sudo systemctl enable --now nierop-music"
-echo "Then open http://$(hostname).local:8080 (or this machine's LAN IP)."
+echo "Then trust http://$(hostname).local:8080/local-ca.crt on each phone or computer."
+echo "Open https://$(hostname).local:8443 to install the web app."
+echo "HTTP on port 8080 remains available for Sonos."

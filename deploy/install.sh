@@ -96,15 +96,64 @@ mkdir -p "$INSTALL_DIR/wwwroot/music" "$INSTALL_DIR/data"
 chown -R "$SERVICE_USER:$SERVICE_GROUP" "$INSTALL_DIR"
 chmod +x "$INSTALL_DIR/streaming"
 
-install -d -m 700 /etc/nierop-music
+install -d -m 750 /etc/nierop-music
+chown root:"$SERVICE_GROUP" /etc/nierop-music
 if [[ ! -f /etc/nierop-music/environment ]]; then
   (umask 077; cat > /etc/nierop-music/environment <<EOF
 Streaming__ApiToken=$token
 Streaming__PublicBaseUrl=http://$host.local:8080
 Streaming__Sonos__Addresses=
+Streaming__HttpsPort=8443
+Streaming__Https__CertificatePath=/etc/nierop-music/tls/server.crt
+Streaming__Https__CertificateKeyPath=/etc/nierop-music/tls/server.key
 EOF
   )
 fi
+if ! grep -q '^Streaming__HttpsPort=' /etc/nierop-music/environment; then
+  cat >> /etc/nierop-music/environment <<EOF
+Streaming__HttpsPort=8443
+Streaming__Https__CertificatePath=/etc/nierop-music/tls/server.crt
+Streaming__Https__CertificateKeyPath=/etc/nierop-music/tls/server.key
+EOF
+fi
+
+tls_dir=/etc/nierop-music/tls
+install -d -m 750 "$tls_dir"
+chown root:"$SERVICE_GROUP" "$tls_dir"
+if [[ ! -s "$tls_dir/local-ca.crt" || ! -s "$tls_dir/local-ca.key" ]]; then
+  openssl req -x509 -newkey rsa:3072 -sha256 -nodes \
+    -keyout "$tls_dir/local-ca.key" -out "$tls_dir/local-ca.crt" -days 3650 \
+    -subj "/CN=Nierop Music Local CA" -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign"
+fi
+if [[ ! -s "$tls_dir/server.crt" || ! -s "$tls_dir/server.key" ]] \
+  || ! openssl x509 -in "$tls_dir/server.crt" -noout -checkhost "$host.local" > /dev/null 2>&1; then
+  subject_alt_names="DNS:$host.local,DNS:$host,IP:127.0.0.1"
+  for address in $(hostname -I); do
+    if [[ "$address" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+      || [[ "$address" =~ ^[0-9A-Fa-f:.]+$ ]]; then
+      subject_alt_names+=",IP:$address"
+    fi
+  done
+  cat > "$tls_dir/server.ext" <<EOF
+basicConstraints=critical,CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
+extendedKeyUsage=serverAuth
+subjectAltName=$subject_alt_names
+EOF
+  openssl req -new -newkey rsa:2048 -sha256 -nodes \
+    -keyout "$tls_dir/server.key" -out "$tls_dir/server.csr" \
+    -subj "/CN=$host.local"
+  openssl x509 -req -in "$tls_dir/server.csr" \
+    -CA "$tls_dir/local-ca.crt" -CAkey "$tls_dir/local-ca.key" -CAcreateserial \
+    -out "$tls_dir/server.crt" -days 3650 -sha256 -extfile "$tls_dir/server.ext"
+  rm -f "$tls_dir/server.csr" "$tls_dir/server.ext"
+fi
+chmod 600 "$tls_dir/local-ca.key"
+chmod 640 "$tls_dir/server.key"
+chmod 644 "$tls_dir/local-ca.crt" "$tls_dir/server.crt"
+chown root:"$SERVICE_GROUP" "$tls_dir/server.key" "$tls_dir/server.crt"
+install -m 644 "$tls_dir/local-ca.crt" "$INSTALL_DIR/wwwroot/local-ca.crt"
 
 sed -e "s|__DIR__|$INSTALL_DIR|g" -e "s|__USER__|$SERVICE_USER|g" \
   -e "s|^Group=.*|Group=$SERVICE_GROUP|" \
@@ -116,6 +165,7 @@ if [[ "$START_SERVICE" == --no-start ]]; then
   echo "Start it with: sudo systemctl enable --now $SERVICE_NAME"
   echo "API token (enter this in the browser):"
   grep '^Streaming__ApiToken=' /etc/nierop-music/environment
+  echo "HTTPS: trust http://$host.local:8080/local-ca.crt on each client, then open https://$host.local:8443."
   exit 0
 fi
 systemctl enable "$SERVICE_NAME"
@@ -143,11 +193,13 @@ cat <<EOF
 
 Installed. Next steps:
   1. Open http://$(hostname).local:8080 from a browser on the same network.
-  2. View the generated API token (enter this in the browser):
+  2. Install http://$(hostname).local:8080/local-ca.crt as a trusted root certificate
+     on each client, then open https://$(hostname).local:8443.
+  3. View the generated API token (enter this in the browser):
        sudo cat /etc/nierop-music/environment
-  3. Edit that file to change the token, speaker addresses or LAN URL,
+  4. Edit that file to change the token, speaker addresses or LAN URL,
      then run sudo systemctl restart $SERVICE_NAME.
-  4. Open the firewall for the speaker (see README, section Firewall).
-  5. Upload music from the control page, or copy files into
+  5. Open the firewall for the browser and speaker (see README, section Firewall).
+  6. Upload music from the control page, or copy files into
      $INSTALL_DIR/wwwroot/music
 EOF

@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'nierop-streaming-app-v1';
+const CACHE_NAME = 'nierop-streaming-app-v2';
 const APP_SHELL = [
   '/',
   '/schedule',

@@ -220,9 +220,19 @@ bash "$test_root/source/install.sh" "$test_root/opt/streaming" streaming --no-st
 [[ ! -f "$test_root/opt/streaming/wwwroot/music/excluded.mp3" ]]
 grep -q '^Streaming__ApiToken=[a-f0-9]\{48\}$' "$test_root/etc/nierop-music/environment"
 grep -Fxq 'Streaming__PublicBaseUrl=http://raspberrypi.local:8080' "$test_root/etc/nierop-music/environment"
+grep -Fxq 'Streaming__HttpsPort=8443' "$test_root/etc/nierop-music/environment"
+grep -Fqx "Streaming__Https__CertificatePath=$test_root/etc/nierop-music/tls/server.crt" "$test_root/etc/nierop-music/environment"
+[[ -s "$test_root/etc/nierop-music/tls/local-ca.key" ]]
+[[ -s "$test_root/etc/nierop-music/tls/server.crt" ]]
+cmp "$test_root/etc/nierop-music/tls/local-ca.crt" "$test_root/opt/streaming/wwwroot/local-ca.crt"
+openssl x509 -in "$test_root/etc/nierop-music/tls/server.crt" -noout -checkhost raspberrypi.local > /dev/null
+openssl verify -CAfile "$test_root/etc/nierop-music/tls/local-ca.crt" \
+  "$test_root/etc/nierop-music/tls/server.crt" | grep -q ': OK$'
+[[ "$(stat -c %a "$test_root/etc/nierop-music/tls/local-ca.key")" == 600 ]]
+[[ "$(stat -c %a "$test_root/etc/nierop-music/tls/server.key")" == 640 ]]
 [[ "$(stat -c %a "$test_root/etc/nierop-music/environment")" == 600 ]]
 ! grep -q '^restart' "$test_root/system.log"
-echo "PASS: first install, generated protected token, LAN URL, no service start"
+echo "PASS: first install, generated protected token, LAN CA and HTTPS certificate, no service start"
 
 echo music > "$test_root/opt/streaming/wwwroot/music/existing.mp3"
 echo database > "$test_root/opt/streaming/data/streaming.db"

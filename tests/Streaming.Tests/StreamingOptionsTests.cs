@@ -49,6 +49,23 @@ public sealed class StreamingOptionsTests
         Assert.Equal("Master", options.AlsaVolumeControl);
     }
 
+    [Fact]
+    public void FromConfiguration_ReadsHttpsSettings()
+    {
+        var configuration = CreateConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Streaming:HttpsPort"] = "8443",
+            ["Streaming:Https:CertificatePath"] = "/etc/nierop-music/tls/server.crt",
+            ["Streaming:Https:CertificateKeyPath"] = "/etc/nierop-music/tls/server.key"
+        }).Build();
+
+        var options = StreamingOptions.FromConfiguration(configuration, new TestEnvironment());
+
+        Assert.Equal(8443, options.HttpsPort);
+        Assert.Equal("/etc/nierop-music/tls/server.crt", options.HttpsCertificatePath);
+        Assert.Equal("/etc/nierop-music/tls/server.key", options.HttpsCertificateKeyPath);
+    }
+
     [Theory]
     [InlineData("192.168.1.211", new[] { "192.168.1.211" })]
     [InlineData(" 192.168.1.211, ,192.168.1.212 ", new[] { "192.168.1.211", "192.168.1.212" })]

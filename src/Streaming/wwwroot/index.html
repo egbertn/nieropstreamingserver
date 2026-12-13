@@ -12,8 +12,8 @@
 <link rel="icon" href="/icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 <title data-i18n="music">Muziek</title>
-<script src="/i18n.js"></script>
-<script src="/pwa.js" defer></script>
+<script src="/i18n.js?v=2"></script>
+<script src="/pwa.js?v=2" defer></script>
 <style>
   :root { color-scheme: light dark; }
   body { font-family: system-ui, sans-serif; margin: 0; padding: 2rem; max-width: 65rem; }
@@ -34,6 +34,10 @@
   .pagination button { font-size: 1rem; padding: .4rem .8rem; }
   dialog { border: 1px solid #8888; border-radius: .75rem; padding: 1.5rem; }
   dialog .row { margin-bottom: 0; }
+  .install-button { font-size: .95rem; padding: .35rem .75rem; border-radius: .5rem; color: #fff; background: #2d7d46; border-color: #2d7d46; }
+  .install-button:hover { background: #24673a; }
+  #installDialog { width: min(28rem, calc(100vw - 4rem)); }
+  #installDialog p { overflow-wrap: anywhere; }
   .genre-picker { position: relative; }
   .genre-picker summary { cursor: pointer; font-size: 1rem; padding: .4rem; border: 1px solid #8888; border-radius: .35rem; }
   .genre-options { display: grid; grid-template-columns: repeat(2, minmax(8rem, 1fr)); gap: .4rem 1rem; margin: .75rem 0; }
@@ -52,11 +56,20 @@
 <div style="display: flex; justify-content: space-between; align-items: center;">
   <h1 style="margin: 0;" data-i18n="music">Muziek</h1>
   <div style="display: flex; gap: .5rem; flex-wrap: wrap; justify-content: flex-end;">
+    <button type="button" id="installApp" class="install-button" data-i18n="installApp" hidden>Installeer app</button>
     <a href="/schedule" data-i18n="schedule" style="color: #2d7d46; text-decoration: none; font-weight: 600; font-size: 0.95rem; border: 1px solid #2d7d46; padding: 0.35rem 0.75rem; border-radius: 0.5rem;">Schema</a>
     <a href="/report" data-i18n="report" style="color: #2d7d46; text-decoration: none; font-weight: 600; font-size: 0.95rem; border: 1px solid #2d7d46; padding: 0.35rem 0.75rem; border-radius: 0.5rem;">📊 Rapport</a>
   </div>
 </div>
 <div style="height: 1.25rem;"></div>
+
+<dialog id="installDialog">
+  <form method="dialog">
+    <h2 data-i18n="installInstructionsTitle">App installeren</h2>
+    <p data-i18n="installInstructions">Kies in het browsermenu voor ‘App installeren’ of ‘Voeg toe aan beginscherm’. Op een iPhone of iPad: tik op Delen en daarna ‘Zet op beginscherm’. De HTTPS-pagina moet hiervoor gebruikt worden.</p>
+    <button value="close" class="primary" data-i18n="close">Sluiten</button>
+  </form>
+</dialog>
 
 <div class="row">
   <label><span data-i18n="speaker">Speaker</span>
@@ -157,6 +170,6 @@
 </div>
 
 <div id="appVersion" style="position: fixed; left: .5rem; bottom: .25rem; font-size: .75rem; opacity: .6;"></div>
-<script src="/index.js"></script>
+<script src="/index.js?v=2"></script>
 </body>
 </html>
