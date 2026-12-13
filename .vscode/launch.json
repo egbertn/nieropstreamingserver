@@ -5,7 +5,7 @@
       "name": ".NET Launch Streaming",
       "type": "coreclr",
       "request": "launch",
-      "program": "${workspaceFolder}/src/Streaming/bin/Debug/net10.0/streaming.dll",
+      "program": "${workspaceFolder}/src/Streaming/bin/Debug/net11.0/streaming.dll",
       "cwd": "${workspaceFolder}/src/Streaming",
       "preLaunchTask": "build",
       "env": {

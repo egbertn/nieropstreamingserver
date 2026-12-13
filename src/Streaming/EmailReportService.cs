@@ -1,5 +1,5 @@
 using System.Globalization;
-
+using MailKit.Net.Smtp;
 using MailKit.Security;
 using MimeKit;
 
@@ -15,7 +15,7 @@ public interface ISmtpClientWrapper : IDisposable
 
 public sealed class DefaultSmtpClientWrapper : ISmtpClientWrapper
 {
-    private readonly MailKit.Net.Smtp.SmtpClient _client = new();
+    private readonly SmtpClient _client = new();
 
     public Task ConnectAsync(string host, int port, SecureSocketOptions options, CancellationToken cancellationToken = default) =>
         _client.ConnectAsync(host, port, options, cancellationToken);
@@ -24,7 +24,7 @@ public sealed class DefaultSmtpClientWrapper : ISmtpClientWrapper
         _client.AuthenticateAsync(username, password, cancellationToken);
 
     public Task SendAsync(MimeMessage message, CancellationToken cancellationToken = default) =>
-        _client.SendAsync(message, cancellationToken);
+        _client.SendAsync(new SmtpSendRequest(message), cancellationToken);
 
     public Task DisconnectAsync(bool quit, CancellationToken cancellationToken = default) =>
         _client.DisconnectAsync(quit, cancellationToken);
