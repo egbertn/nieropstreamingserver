@@ -133,7 +133,8 @@ expect_failure "32-bit userspace" "64-bit ARM" TEST_BITS=32
 expect_failure "below 512 MB" "At least 512 MB" TEST_PAGES=124999
 expect_failure "old glibc" "needs glibc 2.36" TEST_GLIBC=2.35
 expect_failure "missing library" "libraries are missing" TEST_LIBRARIES="libz.so.1 => not found"
-expect_failure "no stable release" "No published release" TEST_NO_RELEASE=true
+expect_failure "no stable release" "No published stable release" TEST_NO_RELEASE=true
+expect_failure "invalid explicit release" "Invalid STREAMING_VERSION" STREAMING_VERSION=v1.2.3/bad
 expect_failure "checksum mismatch" "checksum does not match" TEST_BAD_CHECKSUM=true
 expect_failure "insufficient disk" "Not enough free space" TEST_DISK=1
 rmdir "$test_root/run/systemd/system"
@@ -145,6 +146,10 @@ grep -Fxq '/opt/streaming streaming --no-start' "$test_root/invocation"
 grep -Fxq 'Streaming__Playback__UseSonos=true' "$test_root/etc/nierop-music/environment"
 grep -Fxq 'Streaming__Sonos__DiscoveryPort=1901' "$test_root/etc/nierop-music/environment"
 echo "PASS: exactly 512 MB, verified download and no-start installation"
+
+env TEST_NO_RELEASE=true STREAMING_VERSION=v1.2.3 bash "$test_root/bootstrap.sh" > "$test_root/output" 2>&1
+grep -Fxq 'Downloading v1.2.3...' "$test_root/output"
+echo "PASS: explicit prerelease-compatible version bypasses latest stable release"
 
 sed -i '/^Streaming__Sonos__DiscoveryPort=/d' "$test_root/etc/nierop-music/environment"
 printf '2\n2\n1\n' > "$test_root/tty"

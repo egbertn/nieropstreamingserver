@@ -40,12 +40,18 @@ glibc="$(getconf GNU_LIBC_VERSION)" || fail "GNU libc is required; musl/Alpine i
 echo "Detected Linux ARM64, $((memory_bytes / 1000000)) MB RAM, $glibc."
 
 repository=https://github.com/egbertn/nieropstreamingserver
-release_url="$(curl --proto '=https' --proto-redir '=https' -fsSL \
-  --connect-timeout 15 --max-time 60 -o /dev/null -w '%{url_effective}' "$repository/releases/latest")" \
-  || fail "No published release is available, or GitHub cannot be reached."
-version="${release_url##*/}"
-[[ "$release_url" == "$repository/releases/tag/$version" && "$version" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] \
-  || fail "Unexpected GitHub release URL: $release_url"
+version="${STREAMING_VERSION:-}"
+if [[ -n "$version" ]]; then
+  [[ "$version" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] \
+    || fail "Invalid STREAMING_VERSION '$version'; expected a release tag such as v1.0.9."
+else
+  release_url="$(curl --proto '=https' --proto-redir '=https' -fsSL \
+    --connect-timeout 15 --max-time 60 -o /dev/null -w '%{url_effective}' "$repository/releases/latest")" \
+    || fail "No published stable release is available, or GitHub cannot be reached."
+  version="${release_url##*/}"
+  [[ "$release_url" == "$repository/releases/tag/$version" && "$version" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] \
+    || fail "Unexpected GitHub release URL: $release_url"
+fi
 
 work_dir="$(mktemp -d /var/tmp/install-streaming.XXXXXXXX)"
 trap 'rm -f "$work_dir/archive.tar.gz" "$work_dir/checksum"; rm -rf "$work_dir/package"; rmdir "$work_dir"' EXIT

@@ -87,6 +87,18 @@ curl -fsSL https://github.com/egbertn/nieropstreamingserver/releases/latest/down
 sudo systemctl enable --now nierop-music
 ```
 
+GitHub does not redirect `/releases/latest` to a release marked as a pre-release. To
+install a specific pre-release, download that release's installer and pass its tag
+explicitly through `sudo`:
+
+```bash
+curl -fsSL https://github.com/egbertn/nieropstreamingserver/releases/download/v1.0.9/install-streaming.sh \
+  | sudo env STREAMING_VERSION=v1.0.9 bash
+```
+
+`STREAMING_VERSION` can also pin a stable release. Without it, the installer selects the
+latest stable GitHub release.
+
 The installer attached to release `v1.0.1` still uses the former repository name and
 fails with `Unexpected GitHub release URL`. Use a newer release instead.
 
