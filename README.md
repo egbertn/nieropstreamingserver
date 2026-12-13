@@ -126,6 +126,12 @@ enter the generated API token (see [Access](#access)), and open the firewall por
 broadcast mode, also set up local ALSA audio (see
 [USB-DAC broadcast mode](#usb-dac-broadcast-mode)).
 
+The web interface is a progressive web app and can be installed from a browser on a
+phone or desktop. Use the browser's **Install app** or **Add to Home Screen** action
+after opening the interface. Web-app installation requires HTTPS (or `localhost`);
+the default `http://raspberrypi.local:8080` LAN endpoint therefore shows the regular
+website unless it is placed behind a trusted HTTPS reverse proxy.
+
 ## Professional installation
 
 The software is free and open source (AGPL-3.0), and you are welcome to set it up
@@ -195,17 +201,18 @@ first speaker found is used. Both play endpoints accept `?shuffle=true` for rand
 
 ## Access
 
-Everything under `/api` requires an `X-Api-Token` header matching `Streaming:ApiToken`. The
-control page asks for the token once and keeps it in `localStorage`. Because the header is a
-custom one, browsers send a CORS preflight for it, which also stops other websites from
-firing requests at the service.
+Outside the Development environment, everything under `/api` requires an `X-Api-Token`
+header matching `Streaming:ApiToken`. Development skips this check even when a token is
+configured, so local UI and browser tests need no access code. The control page asks for the
+token once and keeps it in `localStorage`. Because the header is a custom one, browsers send
+a CORS preflight for it, which also stops other websites from firing requests at the service.
 
 Release installations automatically generate a token in `/etc/nierop-music/environment`.
 Edit that root-only file to change the token or public LAN URL and restart the service.
 The environment file takes precedence over `Environment=` entries in systemd overrides.
 
-Leave `Streaming:ApiToken` empty and the check is skipped entirely, which is convenient for
-local development; a warning is logged at startup. Generate a token with
+Outside Development, leave `Streaming:ApiToken` empty to skip the check entirely; a warning
+is logged at startup. Generate a token with
 `openssl rand -base64 24` and set it through systemd so it stays out of git:
 
 ```bash

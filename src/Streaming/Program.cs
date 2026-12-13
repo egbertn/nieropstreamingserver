@@ -85,13 +85,16 @@ app.UseStaticFiles(new StaticFileOptions
 
 // The speaker cannot send headers, so only /api is guarded; /music stays open for playback.
 // The custom header also forces a CORS preflight, which blocks requests from other sites.
-var apiToken = streamingOptions.ApiToken;
-if (string.IsNullOrWhiteSpace(apiToken))
+string apiToken = streamingOptions.ApiToken ?? string.Empty;
+bool requireApiToken = !app.Environment.IsDevelopment() && !string.IsNullOrWhiteSpace(apiToken);
+if (requireApiToken is false && !app.Environment.IsDevelopment())
     app.Logger.LogWarning("Streaming:ApiToken is not set; anyone on the network can upload and delete files.");
+if (app.Environment.IsDevelopment())
+    app.Logger.LogInformation("Development environment: API token authentication is disabled.");
 
 app.Use(async (context, next) =>
 {
-    if (!string.IsNullOrWhiteSpace(apiToken) && context.Request.Path.StartsWithSegments("/api"))
+    if (requireApiToken && context.Request.Path.StartsWithSegments("/api"))
     {
         var provided = context.Request.Headers["X-Api-Token"].ToString();
         if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(provided), Encoding.UTF8.GetBytes(apiToken)))
