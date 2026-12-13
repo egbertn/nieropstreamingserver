@@ -26,7 +26,7 @@ public sealed class StreamingOptions
     public string? SmtpPassword { get; init; }
     public bool SmtpUseSsl { get; init; }
     public string SmtpFrom { get; init; } = "music-report@local";
-    public string SmtpFromName { get; init; } = "Sonos Muziek Server";
+    public string SmtpFromName { get; init; } = "Nierop Streaming Server";
 
     public static StreamingOptions FromConfiguration(IConfiguration configuration, IWebHostEnvironment environment)
     {
@@ -74,7 +74,7 @@ public sealed class StreamingOptions
             SmtpPassword = configuration["Smtp:Password"] ?? throw new InvalidOperationException("Smtp:Password variable required"),
             SmtpUseSsl = configuration.GetValue("Smtp:UseSsl", false),
             SmtpFrom =  configuration["Smtp:From"] ?? "music-report@local",
-            SmtpFromName = configuration["Smtp:FromName"] ?? "Sonos Muziek Server",
+            SmtpFromName = configuration["Smtp:FromName"] ?? "Nierop Streaming Server",
         };
     }
 }
