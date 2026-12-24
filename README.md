@@ -63,14 +63,16 @@ or at the configured `Streaming:Port`. The browser launch depends on the ASP.NET
 Console.
 
 ## Installation
-The application is a single, standalone native binary compiled with Native AOT. Every
-release ships a ready-to-run package for 64-bit ARM Linux (Raspberry Pi 3/4/5 running a
-64-bit OS such as Raspberry Pi OS 64-bit).
+The application is a trimmed, self-contained single-file .NET executable. Every release
+ships a ready-to-run package for 64-bit ARM Linux (Raspberry Pi 3/4/5 running a 64-bit OS
+such as Raspberry Pi OS 64-bit). No separate .NET installation is needed.
 At least **512 MB RAM** (512,000,000 bytes reported by the OS) and a running systemd
-service manager are required. In one deployment measurement, the service used about
-**167 MiB** of memory; actual use varies with workload, eg. using analog output instead of sonos over wifi, requires ffplay which may require an extra **100+ MiB** of memory.
+service manager are required. Memory use varies with workload; local audio output also
+requires an `ffplay` process.
 The installer checks architecture, RAM, available disk space, the release's minimum glibc
-version and native shared libraries before installing. Use a recent 64-bit OS.
+version and native shared libraries before installing. New releases are built with a
+minimum glibc requirement no newer than 2.36, so Debian 12's glibc 2.36 satisfies it.
+Older releases may require a newer glibc.
 
 The upload feature requires `ffmpeg` with the `libmp3lame` encoder on the server. The
 installer installs the `ffmpeg` OS package with `apt-get` if needed. For Sonos playback, no
@@ -345,7 +347,7 @@ Environment=Streaming__Playback__AlsaMixerDevice=hw:CARD=USB_DAC
 Environment="Streaming__Playback__AlsaVolumeControl=Speaker,0"
 ```
 
-`ffplay` is an external OS dependency and is not included in the Native AOT executable. Set
+`ffplay` is an external OS dependency and is not included in the executable. Set
 `Streaming:Playback:FfplayPath` when it is installed somewhere other than `ffplay` on `PATH`.
 Replace `USB_DAC`, the device number and `Speaker,0` with values reported by `aplay -l`
 and `amixer -D hw:CARD=USB_DAC scontents`. Select a control with `pvolume` capability
@@ -370,7 +372,7 @@ another user may not have access. Restart the service after changing its configu
 ## CI and releases
 
 Every branch push runs `.github/workflows/ci.yml` on the `streaming-build` ARM64
-runner on Justin. It runs the installer and .NET tests and verifies a Native AOT publish.
+runner on Justin. It runs the installer and .NET tests and verifies a trimmed single-file publish.
 It does not deploy to a Raspberry Pi or publish a release. The workflow can also be
 started manually with `gh workflow run ci.yml --ref main`.
 
@@ -380,11 +382,12 @@ Neither workflow needs a runner on the Raspberry Pi.
 ### Releases
 
 Pushing a tag matching `v*` runs `.github/workflows/release.yml` on the same
-`streaming-build` runner. It runs the tests, publishes the Native AOT executable and
+`streaming-build` runner. It runs the tests, publishes the self-contained executable and
 attaches `streaming-<tag>-linux-arm64.tar.gz` — containing the binary,
 the control page, systemd unit, internal `install.sh` helper, license and minimum glibc
-version — plus a SHA-256 checksum and the public `install-streaming.sh` installer to a
-GitHub release. The public installer invokes the helper automatically. To cut a release:
+version for the executable and bundled native libraries — plus a SHA-256 checksum and the
+public `install-streaming.sh` installer to a GitHub release. The public installer invokes
+the helper automatically. To cut a release:
 
 ```bash
 git tag v1.2.3
@@ -396,15 +399,14 @@ commit again; on success it publishes the release directly. A tag alone does not
 the commit passed the branch workflow. Protect release tags from being moved or deleted.
 Installation and upgrades on the maintainer's Pi use the same release installer as customers.
 
-The result is one executable of roughly 47 MB plus the control page.
-FFmpeg is required for uploads, but no .NET runtime, snap or container is needed. Change
-`RUNTIME` in the workflow to target a different architecture.
+The result is one executable plus the control page. FFmpeg is required for uploads, but
+no separately installed .NET runtime, snap or container is needed.
 
-The release project is configured for Native AOT. Publishing produces a stripped native
-executable instead of shipping the managed application assemblies. JSON responses use the
-source-generated `StreamingJsonContext`; reflection-based JSON serialization is disabled.
-The build runs natively on the ARM64 Justin runner; installation on a Raspberry Pi is a
-separate, manual step.
+The executable bundles the trimmed application and .NET runtime. Native libraries are
+extracted when needed to `/opt/streaming/.net` under the service account. JSON responses
+use the source-generated `StreamingJsonContext`; reflection-based JSON serialization is
+disabled. The release includes the runtime, so updating .NET requires a new release. The
+build runs on the ARM64 Justin runner; installation on a Raspberry Pi is separate.
 
 ## Quality checks
 

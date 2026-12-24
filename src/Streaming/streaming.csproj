@@ -4,18 +4,18 @@
     <TargetFramework>net11.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <PublishAot>true</PublishAot>
+    <PublishTrimmed>true</PublishTrimmed>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
-    <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <!-- TagLibSharp 2.3.0 contains unavoidable legacy trim warnings; its assembly is rooted below. -->
     <NoWarn>$(NoWarn);IL2104</NoWarn>
     <UserSecretsId>2ea925af-8c22-4eba-87da-5f3cfd814e67</UserSecretsId>
   </PropertyGroup>
 
-  <!-- Publish as one self-contained executable so the Pi needs no .NET install. -->
+  <!-- Bundle the runtime and native libraries so the Pi needs no .NET install. -->
   <PropertyGroup>
     <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <InvariantGlobalization>true</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -32,7 +32,7 @@
     <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="11.0.1" />
     <PackageReference Include="TagLibSharp" Version="2.3.0" />
-    <!-- TagLib discovers audio handlers through Activator at runtime. Keep its handlers in AOT output. -->
+    <!-- TagLib discovers audio handlers through Activator at runtime. -->
     <TrimmerRootAssembly Include="TagLibSharp" />
   </ItemGroup>
 

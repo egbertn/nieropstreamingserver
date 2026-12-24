@@ -6,6 +6,9 @@ using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.Extensions.FileProviders;
 using Streaming;
 
+if (args is ["--verify-native-dependencies"])
+    return;
+
 var builder = WebApplication.CreateBuilder(args);
 LoggingDefaults.Apply(builder.Configuration);
 

@@ -10,6 +10,7 @@ WorkingDirectory=__DIR__
 ExecStart=__DIR__/streaming
 Environment=ASPNETCORE_ENVIRONMENT=Production
 Environment=DOTNET_PrintTelemetryMessage=false
+Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=__DIR__/.net
 Environment=Smtp__Host=localhost
 Environment=Smtp__Port=587
 Environment=Smtp__From=Music-report@local

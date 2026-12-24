@@ -32,19 +32,16 @@ jobs:
           bash tests/deploy/install-tests.sh
           dotnet test Streaming.slnx --configuration Release
 
-      - name: Publish ARM64 Native AOT
+      - name: Publish ARM64 single-file release
         run: |
           rm -rf publish
-          dotnet publish src/Streaming/streaming.csproj \
-            --configuration Release \
-            --runtime "$RUNTIME" \
-            --self-contained true \
-            --output publish \
-            -p:DebugType=none \
-            -p:DebugSymbols=false \
+          bash deploy/publish.sh "$RUNTIME" publish \
             -p:Version="${GITHUB_REF_NAME#v}" \
             -p:SourceRevisionId=${{ github.sha }}
           test -x publish/streaming
+          bundle="$RUNNER_TEMP/streaming-bundle-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          DOTNET_BUNDLE_EXTRACT_BASE_DIR="$bundle" publish/streaming --verify-native-dependencies
+          test -n "$(find "$bundle" -name libe_sqlite3.so -type f -print -quit)"
 
       - name: Package release archive
         run: |
@@ -54,9 +51,6 @@ jobs:
           cp -r publish/. "$PKG/"
           cp deploy/nierop-music.service "$PKG/"
           cp deploy/install.sh "$PKG/"
-          readelf --version-info publish/streaming \
-            | grep -oE 'GLIBC_[0-9]+\.[0-9]+' \
-            | sed 's/GLIBC_//' | sort -Vu | tail -n 1 > "$PKG/glibc-minimum"
           test -s "$PKG/glibc-minimum"
           cp deploy/install-streaming.sh dist/install-streaming.sh
           cp LICENSE "$PKG/"
@@ -74,7 +68,7 @@ jobs:
             dist/install-streaming.sh
           generate_release_notes: true
           body: |
-            Self-contained Native AOT build for 64-bit ARM Linux (Raspberry Pi 3/4/5
+            Self-contained single-file build for 64-bit ARM Linux (Raspberry Pi 3/4/5
             with a 64-bit OS). No .NET runtime required on the target machine.
 
             Install:

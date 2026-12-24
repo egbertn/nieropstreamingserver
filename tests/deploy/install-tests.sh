@@ -9,9 +9,21 @@ export TEST_ROOT="$test_root"
 mkdir -p "$test_root/run/systemd/system" "$test_root/fixture/streaming-v1.2.3-linux-arm64"
 package="$test_root/fixture/streaming-v1.2.3-linux-arm64"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" > "$TEST_ROOT/invocation"\nmkdir -p "$TEST_ROOT/etc/nierop-music"\nif [[ ! -f "$TEST_ROOT/etc/nierop-music/environment" ]]; then\n  printf "Streaming__ApiToken=%%048d\\n" 0 > "$TEST_ROOT/etc/nierop-music/environment"\nfi\n' > "$package/install.sh"
-printf '#!/bin/bash\nexit 0\n' > "$package/streaming"
+cat > "$package/streaming" <<'EOF'
+#!/bin/bash
+if [[ "${1:-}" == --verify-native-dependencies ]]; then
+  [[ "${TEST_BUNDLE_FAIL:-false}" == false ]] || exit 1
+  mkdir -p "$DOTNET_BUNDLE_EXTRACT_BASE_DIR/streaming/hash"
+  if [[ "${TEST_NO_SQLITE:-false}" == false ]]; then
+    touch "$DOTNET_BUNDLE_EXTRACT_BASE_DIR/streaming/hash/libe_sqlite3.so"
+  fi
+  touch "$DOTNET_BUNDLE_EXTRACT_BASE_DIR/streaming/hash/libother.so"
+fi
+EOF
 chmod +x "$package/streaming"
 echo 2.36 > "$package/glibc-minimum"
+tar -czf "$test_root/legacy-release.tar.gz" -C "$test_root/fixture" streaming-v1.2.3-linux-arm64
+touch "$package/bundled-native-libraries"
 tar -czf "$test_root/release.tar.gz" -C "$test_root/fixture" streaming-v1.2.3-linux-arm64
 
 # Only bypass root and systemd-host gates in the fixture; no real service is modified.
@@ -37,7 +49,13 @@ df() {
   printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
   printf 'test 9999999 0 %s 0%% /\n' "${TEST_DISK:-9999999}"
 }
-ldd() { echo "${TEST_LIBRARIES:-libc.so.6 => /lib/libc.so.6}"; }
+ldd() {
+  if [[ "${TEST_MISSING_BUNDLE_LIBRARY:-false}" == true && "$1" == *.so ]]; then
+    echo "libz.so.1 => not found"
+  else
+    echo "${TEST_LIBRARIES:-libc.so.6 => /lib/libc.so.6}"
+  fi
+}
 curl() {
   local url="" output="" previous=""
   for argument in "$@"; do
@@ -55,11 +73,19 @@ curl() {
       if [[ "${TEST_BAD_CHECKSUM:-false}" == true ]]; then
         printf '%064d  streaming-v1.2.3-linux-arm64.tar.gz\n' 0 > "$output"
       else
+        local archive="$TEST_ROOT/release.tar.gz"
+        [[ "${TEST_LEGACY_RELEASE:-false}" == false ]] || archive="$TEST_ROOT/legacy-release.tar.gz"
         printf '%s  streaming-v1.2.3-linux-arm64.tar.gz\n' \
-          "$(sha256sum "$TEST_ROOT/release.tar.gz" | cut -d ' ' -f 1)" > "$output"
+          "$(sha256sum "$archive" | cut -d ' ' -f 1)" > "$output"
       fi
       ;;
-    *.tar.gz) cp "$TEST_ROOT/release.tar.gz" "$output" ;;
+    *.tar.gz)
+      if [[ "${TEST_LEGACY_RELEASE:-false}" == true ]]; then
+        cp "$TEST_ROOT/legacy-release.tar.gz" "$output"
+      else
+        cp "$TEST_ROOT/release.tar.gz" "$output"
+      fi
+      ;;
     *) return 1 ;;
   esac
 }
@@ -133,6 +159,9 @@ expect_failure "32-bit userspace" "64-bit ARM" TEST_BITS=32
 expect_failure "below 512 MB" "At least 512 MB" TEST_PAGES=124999
 expect_failure "old glibc" "needs glibc 2.36" TEST_GLIBC=2.35
 expect_failure "missing library" "libraries are missing" TEST_LIBRARIES="libz.so.1 => not found"
+expect_failure "bundled runtime fails" "bundled .NET runtime could not start" TEST_BUNDLE_FAIL=true
+expect_failure "missing bundled dependency" "libraries are missing" TEST_MISSING_BUNDLE_LIBRARY=true
+expect_failure "missing bundled SQLite" "bundled SQLite library is missing" TEST_NO_SQLITE=true
 expect_failure "no stable release" "No published stable release" TEST_NO_RELEASE=true
 expect_failure "invalid explicit release" "Invalid STREAMING_VERSION" STREAMING_VERSION=v1.2.3/bad
 expect_failure "checksum mismatch" "checksum does not match" TEST_BAD_CHECKSUM=true
@@ -146,6 +175,9 @@ grep -Fxq '/opt/streaming streaming --no-start' "$test_root/invocation"
 grep -Fxq 'Streaming__Playback__UseSonos=true' "$test_root/etc/nierop-music/environment"
 grep -Fxq 'Streaming__Sonos__DiscoveryPort=1901' "$test_root/etc/nierop-music/environment"
 echo "PASS: exactly 512 MB, verified download and no-start installation"
+
+env TEST_LEGACY_RELEASE=true bash "$test_root/bootstrap.sh" > "$test_root/output" 2>&1
+echo "PASS: older Native AOT release remains installable"
 
 env TEST_NO_RELEASE=true STREAMING_VERSION=v1.2.3 bash "$test_root/bootstrap.sh" > "$test_root/output" 2>&1
 grep -Fxq 'Downloading v1.2.3...' "$test_root/output"
@@ -207,6 +239,7 @@ sed -e 's/if \[\[ \$EUID -ne 0 \]\]; then/if false; then/' \
   "$repository/deploy/install.sh" > "$test_root/source/install.sh"
 cp "$repository/deploy/nierop-music.service" "$test_root/source/nierop-music.service"
 cp "$package/streaming" "$test_root/source/streaming"
+touch "$test_root/source/bundled-native-libraries" "$test_root/source/glibc-minimum"
 echo new > "$test_root/source/wwwroot/index.html"
 echo excluded > "$test_root/source/wwwroot/music/excluded.mp3"
 id() { if [[ "$1" == -gn ]]; then echo streaming; else return 0; fi; }
@@ -218,6 +251,10 @@ export -f id chown hostname sleep
 bash "$test_root/source/install.sh" "$test_root/opt/streaming" streaming --no-start > "$test_root/output" 2>&1
 [[ -f "$test_root/opt/streaming/wwwroot/index.html" ]]
 [[ ! -f "$test_root/opt/streaming/wwwroot/music/excluded.mp3" ]]
+[[ ! -e "$test_root/opt/streaming/bundled-native-libraries" ]]
+[[ ! -e "$test_root/opt/streaming/glibc-minimum" ]]
+grep -Fxq "Environment=DOTNET_BUNDLE_EXTRACT_BASE_DIR=$test_root/opt/streaming/.net" \
+  "$test_root/etc/systemd/system/nierop-music.service"
 grep -q '^Streaming__ApiToken=[a-f0-9]\{48\}$' "$test_root/etc/nierop-music/environment"
 grep -Fxq 'Streaming__PublicBaseUrl=http://raspberrypi.local:8080' "$test_root/etc/nierop-music/environment"
 grep -Fxq 'Streaming__HttpsPort=8443' "$test_root/etc/nierop-music/environment"
@@ -256,3 +293,49 @@ if env TEST_HEALTH=false bash "$test_root/source/install.sh" "$test_root/opt/str
 fi
 grep -Fq "Service failed its health check" "$test_root/output"
 echo "PASS: unhealthy service fails explicitly"
+
+dotnet() {
+  local output="" unbundled=false previous=""
+  for argument in "$@"; do
+    [[ "$previous" != --output ]] || output="$argument"
+    [[ "$argument" != -p:PublishSingleFile=false ]] || unbundled=true
+    previous="$argument"
+  done
+  mkdir -p "$output"
+  printf '#!/bin/bash\n' > "$output/streaming"
+  chmod +x "$output/streaming"
+  if [[ "$unbundled" == true ]]; then
+    touch "$output/libcoreclr.so"
+    [[ "${TEST_NO_BUILD_SQLITE:-false}" == true ]] || touch "$output/libe_sqlite3.so"
+  fi
+}
+readelf() {
+  if [[ "${TEST_NEW_GLIBC_FILE:-}" == "${2##*/}" ]]; then
+    echo GLIBC_2.37
+  else
+    echo GLIBC_2.36
+  fi
+}
+export -f dotnet readelf
+
+bash "$repository/deploy/publish.sh" linux-arm64 "$test_root/published" > "$test_root/output" 2>&1
+grep -Fxq 2.36 "$test_root/published/glibc-minimum"
+[[ -f "$test_root/published/bundled-native-libraries" ]]
+echo "PASS: publish accepts glibc 2.36 and writes bundle metadata"
+
+for file in streaming libe_sqlite3.so; do
+  if env TEST_NEW_GLIBC_FILE="$file" bash "$repository/deploy/publish.sh" linux-arm64 \
+    "$test_root/published" > "$test_root/output" 2>&1; then
+    echo "FAIL: publish accepted $file requiring glibc 2.37" >&2
+    exit 1
+  fi
+  grep -Fq 'Release requires glibc 2.37' "$test_root/output"
+done
+echo "PASS: publish rejects executable and native library requirements above glibc 2.36"
+
+if env TEST_NO_BUILD_SQLITE=true bash "$repository/deploy/publish.sh" linux-arm64 \
+  "$test_root/published" > "$test_root/output" 2>&1; then
+  echo "FAIL: publish accepted a missing SQLite library" >&2
+  exit 1
+fi
+echo "PASS: publish rejects missing SQLite library"

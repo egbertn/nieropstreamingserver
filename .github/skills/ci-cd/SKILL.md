@@ -1,6 +1,6 @@
 ---
 name: ci-cd
-description: Apply the repository's GitHub Actions, Native AOT packaging, release, and Linux ARM64 deployment process for CI/CD and installation changes.
+description: Apply the repository's GitHub Actions, single-file packaging, release, and Linux ARM64 deployment process for CI/CD and installation changes.
 ---
 
 # CI/CD and deployments
@@ -9,7 +9,7 @@ description: Apply the repository's GitHub Actions, Native AOT packaging, releas
 
 - CI, release creation, and deployment are separate operations. The workflows validate and publish; they do not deploy to the maintainer's Raspberry Pi or any customer machine.
 - The supported release target is 64-bit ARM Linux (`linux-arm64`), primarily Raspberry Pi 3/4/5 with a 64-bit OS. Keep the build's `RUNTIME` and the installer's architecture checks aligned.
-- The application is a self-contained, trimmed Native AOT executable. A target machine must not need a .NET runtime, container runtime, or snap.
+- The application is a self-contained, trimmed single-file .NET executable. A target machine must not need a separate .NET runtime, container runtime, or snap.
 - Local x64 execution is useful for development, but a release must be built natively on the ARM64 self-hosted runner.
 - Music, database, schedule, environment settings, and systemd overrides are runtime state. Never add them to the release package as normal application content.
 
@@ -22,8 +22,8 @@ description: Apply the repository's GitHub Actions, Native AOT packaging, releas
 - Keep the three validation stages:
   1. `bash tests/deploy/install-tests.sh`
   2. `dotnet test Streaming.slnx --configuration Release`
-  3. an ARM64 Native AOT `dotnet publish` for `linux-arm64`, followed by an executable check.
-- CI proves that a commit can be tested and published as an ARM64 Native AOT executable. Do not turn it into a deployment or release workflow.
+  3. `bash deploy/publish.sh linux-arm64 <output>`, followed by an executable check.
+- CI proves that a commit can be tested and published as a trimmed ARM64 single-file executable. Do not turn it into a deployment or release workflow.
 - A manually dispatched CI run can be started with:
 
   ```bash
@@ -51,7 +51,8 @@ description: Apply the repository's GitHub Actions, Native AOT packaging, releas
 
 - The release workflow retests the exact tagged commit before publishing. A tag by itself does not prove that branch CI passed.
 - Publish with `-p:Version="${GITHUB_REF_NAME#v}"` and `-p:SourceRevisionId` set to the commit SHA so the executable version and source revision identify the release.
-- Keep reflection-based JSON serialization disabled and preserve AOT/trimming requirements from `src/Streaming/streaming.csproj`. When publishing, explicitly verify that `publish/streaming` is executable.
+- Keep reflection-based JSON serialization disabled and preserve trimming requirements from `src/Streaming/streaming.csproj`. When publishing, explicitly verify that `publish/streaming` is executable.
+- Use `deploy/publish.sh` to inspect the executable and all bundled native libraries before bundling. Reject a glibc requirement newer than 2.36 so Debian 12 remains supported.
 - The release archive must remain named:
 
   ```text
@@ -59,11 +60,11 @@ description: Apply the repository's GitHub Actions, Native AOT packaging, releas
   ```
 
 - The archive currently contains:
-  - the published Native AOT executable and static application files;
+  - the published single-file executable and static application files;
   - `deploy/nierop-music.service`;
   - `deploy/install.sh`;
   - `LICENSE`;
-  - `glibc-minimum`, derived from the published executable.
+  - `glibc-minimum`, derived from the executable and native libraries, and the `bundled-native-libraries` marker.
 - Release assets outside the archive are:
   - the matching `.sha256` checksum file;
   - the public `deploy/install-streaming.sh` bootstrap installer.
@@ -84,7 +85,7 @@ There are two installer layers with deliberately different roles.
 - With no version pin, resolve the latest stable GitHub release. `STREAMING_VERSION` may explicitly select a stable or pre-release tag and must match the accepted `v...` tag shape.
 - Restrict downloads and redirects to HTTPS and enforce connection and transfer timeouts.
 - Download the archive and its checksum, validate the checksum-file shape, and verify SHA-256 before extracting or copying files. This detects download corruption but is not an independent publisher signature.
-- Derive and enforce the minimum glibc version from the packaged `glibc-minimum`; also inspect `ldd` output for missing native dependencies.
+- Enforce `glibc-minimum`, start the bundle in its preflight mode, and inspect `ldd` output for the executable and extracted native libraries. Continue to support older Native AOT release packages without the bundle marker.
 - Install `ffmpeg` when missing because uploads depend on it. In ALSA mode also ensure `ffplay`, `aplay`, and `amixer` are available through `ffmpeg` and `alsa-utils`.
 - For ALSA playback, require an actual playback device and a matching `pvolume` mixer control on the same card. Do not claim to test audible output or change mixer levels.
 - Preserve existing:
@@ -128,7 +129,7 @@ There are two installer layers with deliberately different roles.
 - Keep hardening directives such as `NoNewPrivileges=true` and `PrivateTmp=true` unless a reviewed requirement replaces them.
 - The service needs LAN access, but it must not be exposed to the internet. Documentation and deployment changes must preserve this boundary.
 - Sonos mode typically needs TCP 8080 from the trusted LAN, UDP replies on the configured `Streaming__Sonos__DiscoveryPort` (installer default 1901), outbound SSDP to `239.255.255.250:1900`, and TCP 1400 to speakers.
-- Local ALSA mode requires system audio access and external FFmpeg/ALSA tools; these are operating-system dependencies, not files to bundle into the AOT output.
+- Local ALSA mode requires system audio access and external FFmpeg/ALSA tools; these are operating-system dependencies, not files to bundle into the executable.
 
 ## Verification
 
@@ -137,20 +138,14 @@ Run the smallest check matching the change:
 ```bash
 bash tests/deploy/install-tests.sh
 dotnet test Streaming.slnx --configuration Release
-dotnet publish src/Streaming/streaming.csproj \
-  --configuration Release \
-  --runtime linux-arm64 \
-  --self-contained true \
-  --output ./out/verify-arm64 \
-  -p:DebugType=none \
-  -p:DebugSymbols=false
+bash deploy/publish.sh linux-arm64 ./out/verify-arm64
 test -x ./out/verify-arm64/streaming
 ```
 
 - Installer changes must add or update fixture-based tests in `tests/deploy/install-tests.sh`. Cover success and failure paths without requiring root or modifying a real service.
 - For workflow/package changes, run the relevant tests and scripts locally where possible, inspect the resulting asset list, and validate that shell scripts pass `bash -n`.
 - For deployment behavior, verify upgrade preservation, explicit health-check failure, generated-token permissions, and package exclusion of `wwwroot/music` and `data`.
-- If an ARM64 Native AOT publish or real systemd deployment cannot be run on the current machine, state that limitation explicitly instead of treating a different architecture or mocked test as equivalent.
+- If an ARM64 publish or real systemd deployment cannot be run on the current machine, state that limitation explicitly instead of treating a different architecture or mocked test as equivalent.
 
 ## Documentation consistency
 

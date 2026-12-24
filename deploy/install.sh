@@ -78,7 +78,7 @@ shopt -s nullglob
 for entry in "$SRC_DIR"/*; do
   base="$(basename "$entry")"
   case "$base" in
-    install.sh|nierop-music.service|glibc-minimum|data) continue ;;
+    install.sh|nierop-music.service|glibc-minimum|bundled-native-libraries|data) continue ;;
     wwwroot)
       mkdir -p "$INSTALL_DIR/wwwroot"
       for asset in "$entry"/*; do

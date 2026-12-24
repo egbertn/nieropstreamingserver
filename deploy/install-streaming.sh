@@ -10,7 +10,7 @@ trap 'echo "Installation failed at line $LINENO; the service has not been confir
 
 [[ $EUID -eq 0 ]] || fail "Run with sudo bash."
 [[ "$(uname -s)" == Linux ]] || fail "Only Linux is supported."
-for command in curl tar gzip sha256sum systemctl getconf df awk sort head mktemp openssl useradd ldd grep sed; do
+for command in curl tar gzip sha256sum systemctl getconf df awk sort head mktemp openssl useradd ldd grep sed find; do
   command -v "$command" > /dev/null || fail "Missing command: $command. Install it first."
 done
 [[ "$(uname -m)" == aarch64 && "$(getconf LONG_BIT)" == 64 ]] \
@@ -54,7 +54,7 @@ else
 fi
 
 work_dir="$(mktemp -d /var/tmp/install-streaming.XXXXXXXX)"
-trap 'rm -f "$work_dir/archive.tar.gz" "$work_dir/checksum"; rm -rf "$work_dir/package"; rmdir "$work_dir"' EXIT
+trap 'rm -f "$work_dir/archive.tar.gz" "$work_dir/checksum" "$work_dir/native-libraries"; rm -rf "$work_dir/package" "$work_dir/bundle"; rmdir "$work_dir"' EXIT
 archive="streaming-$version-linux-arm64.tar.gz"
 download_url="$repository/releases/download/$version"
 echo "Downloading $version..."
@@ -68,9 +68,9 @@ read -r checksum checksum_file < "$work_dir/checksum"
 printf '%s  %s\n' "$checksum" "$work_dir/archive.tar.gz" | sha256sum --check --status \
   || fail "Download checksum does not match."
 
-# Reserve space for both extraction and the installed copy, before modifying the service.
+# Reserve space for the extracted package, installed copy and bundled native libraries.
 unpacked_bytes="$(gzip -l "$work_dir/archive.tar.gz" | awk 'NR == 2 {print $2}')"
-required_kib=$(( (unpacked_bytes * 2 + 10485760 + 1023) / 1024 ))
+required_kib=$(( (unpacked_bytes * 3 + 10485760 + 1023) / 1024 ))
 for directory in /opt "$work_dir"; do
   available_kib="$(df -Pk "$directory" | awk 'NR == 2 {print $4}')"
   (( available_kib >= required_kib )) || fail "Not enough free space on $directory: need $required_kib KiB."
@@ -86,11 +86,30 @@ minimum_glibc="$(< "$package/glibc-minimum")"
 oldest="$(printf '%s\n%s\n' "$minimum_glibc" "${glibc#glibc }" | sort -V | head -n 1)"
 [[ "$oldest" == "$minimum_glibc" ]] \
   || fail "This release needs glibc $minimum_glibc or newer; upgrade your OS."
-dependencies="$(ldd "$package/streaming" 2>&1)" \
-  || fail "Cannot check the executable's native libraries: $dependencies"
-if [[ "$dependencies" == *"not found"* ]]; then
-  fail "Required native libraries are missing. Install the matching OS packages:
+check_dependencies() {
+  local file="$1" dependencies
+  dependencies="$(ldd "$file" 2>&1)" \
+    || fail "Cannot check native dependencies for $file: $dependencies"
+  if [[ "$dependencies" == *"not found"* ]]; then
+    fail "Required native libraries are missing. Install the matching OS packages:
 $dependencies"
+  fi
+}
+check_dependencies "$package/streaming"
+if [[ -f "$package/bundled-native-libraries" ]]; then
+  mkdir "$work_dir/bundle"
+  DOTNET_BUNDLE_EXTRACT_BASE_DIR="$work_dir/bundle" "$package/streaming" --verify-native-dependencies \
+    || fail "The bundled .NET runtime could not start on this system."
+  find "$work_dir/bundle" -type f -name '*.so*' -print0 > "$work_dir/native-libraries"
+  mapfile -d '' -t native_libraries < "$work_dir/native-libraries"
+  ((${#native_libraries[@]} > 0)) || fail "The release did not extract its native libraries."
+  sqlite_found=false
+  for library in "${native_libraries[@]}"; do
+    [[ "${library##*/}" != libe_sqlite3.so ]] || sqlite_found=true
+    check_dependencies "$library"
+  done
+  [[ "$sqlite_found" == true ]] || fail "The bundled SQLite library is missing."
+  rm -rf "$work_dir/bundle"
 fi
 
 if ! command -v ffmpeg > /dev/null || { [[ "$use_sonos" == false ]] && { ! command -v ffplay > /dev/null || ! command -v amixer > /dev/null || ! command -v aplay > /dev/null; }; }; then

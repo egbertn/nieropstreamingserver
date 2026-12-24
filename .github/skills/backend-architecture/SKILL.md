@@ -32,7 +32,7 @@ description: Apply this repository's ASP.NET Core, C#, and SQLite architecture w
 
 - Use SQLite through `Microsoft.Data.Sqlite` and plain, parameterized SQL. `AuditStorage` is the current ownership boundary for the catalogue and audit database.
 - Do not introduce Entity Framework Core, a `DbContext`, EF migrations, or an ORM. This application uses a small, long-lived local SQLite database whose access patterns are simple and explicit; plain SQL keeps schema changes, queries, indexes, data conversions, and transaction boundaries visible and reviewable.
-- The server is published as a self-contained, trimmed Native AOT executable. Avoiding EF also avoids its ORM/runtime-model and tooling footprint, and keeps database behavior compatible with the application's small deployment and startup profile. Do not add EF merely for convenience.
+- The server is published as a self-contained, trimmed single-file executable. Avoiding EF also avoids its ORM/runtime-model and tooling footprint, and keeps database behavior compatible with the application's small deployment and startup profile. Do not add EF merely for convenience.
 - Store timestamps as UTC ISO-8601 (`DateTime.ToString("O")`), identifiers as SQLite `INTEGER`/C# `long`, JSON as `TEXT`, and binary content as `BLOB`.
 - Enable foreign keys for every connection. Do not rely on one connection's setting carrying over to another.
 - Use `SqliteCommand.Parameters` for every value supplied by callers, configuration, or files. Never build value literals by string interpolation or concatenation.

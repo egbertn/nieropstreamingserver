@@ -30,16 +30,13 @@ jobs:
         timeout-minutes: 10
         run: dotnet test Streaming.slnx --configuration Release
 
-      - name: Verify ARM64 Native AOT publish
+      - name: Verify ARM64 single-file publish
         shell: bash
         run: |
           output="$RUNNER_TEMP/streaming-ci-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          dotnet publish src/Streaming/streaming.csproj \
-            --configuration Release \
-            --runtime "$RUNTIME" \
-            --self-contained true \
-            --output "$output" \
-            -p:DebugType=none \
-            -p:DebugSymbols=false \
+          bash deploy/publish.sh "$RUNTIME" "$output" \
             -p:SourceRevisionId="$GITHUB_SHA"
           test -x "$output/streaming"
+          bundle="$RUNNER_TEMP/streaming-bundle-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          DOTNET_BUNDLE_EXTRACT_BASE_DIR="$bundle" "$output/streaming" --verify-native-dependencies
+          test -n "$(find "$bundle" -name libe_sqlite3.so -type f -print -quit)"
