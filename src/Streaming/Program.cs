@@ -201,7 +201,12 @@ app.MapPost("/api/tracks/genre", async (GenreUpdateRequest request, HttpRequest 
     return Results.Ok();
 });
 
-app.MapGet("/api/tracks/upload-status", (AudioConverter converter) => Results.Ok(new { busy = converter.IsUploadBusy, total = converter.Progress.Total, current = converter.Progress.Current, fraction = converter.Progress.Fraction }));
+app.MapGet("/api/tracks/upload-status", (AudioConverter converter) =>
+{
+    bool busy = converter.IsUploadBusy;
+    UploadProgress progress = converter.Progress;
+    return Results.Ok(new UploadStatusResponse(busy, progress.Total, progress.Current, progress.Fraction));
+});
 
 app.MapPost("/api/tracks", async (HttpRequest request, AudioConverter converter, bool force = false) =>
 {

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Streaming.Tests;
@@ -8,6 +9,23 @@ public sealed class AudioConverterTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("streaming-converter-test-").FullName;
     private readonly CancellationToken cancellationToken = CancellationToken.None;
+
+    [Fact]
+    public void UploadStatusResponse_SerializesWithSourceGeneratedMetadata()
+    {
+        JsonSerializerOptions options = new(JsonSerializerDefaults.Web)
+        {
+            TypeInfoResolver = StreamingJsonContext.Default
+        };
+        JsonElement json = JsonSerializer.SerializeToElement(new UploadStatusResponse(true, 3, 1, 0.75), options);
+
+        Assert.Equal(4, json.EnumerateObject().Count());
+        Assert.True(json.GetProperty("busy").GetBoolean());
+        Assert.Equal(3, json.GetProperty("total").GetInt32());
+        Assert.Equal(1, json.GetProperty("current").GetInt32());
+        Assert.Equal(0.75, json.GetProperty("fraction").GetDouble());
+    }
+
     [Theory]
     [InlineData("mp3", "libmp3lame")]
     [InlineData("m4a", "aac")]

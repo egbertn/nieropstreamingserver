@@ -28,6 +28,9 @@ public sealed record GenreUpdateRequest(string Path, string? Genre);
 
 public sealed record UploadResponse(IReadOnlyList<string> Saved, IReadOnlyList<string> Skipped, IReadOnlyList<string> Flagged, IReadOnlyList<string> Failed);
 
+/// <summary>Current upload and conversion progress.</summary>
+public sealed record UploadStatusResponse(bool Busy, int Total, int Current, double Fraction);
+
 public sealed record DeletedResponse(string Deleted);
 
 public sealed record HealthResponse(string Status, int Tracks);
@@ -72,6 +75,7 @@ public sealed record ScheduleSaveRequest(IReadOnlyList<ScheduleRuleResponse> Rul
 [JsonSerializable(typeof(TracksPageResponse))]
 [JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(UploadResponse))]
+[JsonSerializable(typeof(UploadStatusResponse))]
 [JsonSerializable(typeof(DeletedResponse))]
 [JsonSerializable(typeof(HealthResponse))]
 [JsonSerializable(typeof(StateResponse))]
